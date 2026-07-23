@@ -1,0 +1,1855 @@
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "SCP Demonstration",
+    LoadingTitle = "SCP Demo",
+    LoadingSubtitle = "",
+    ShowText = "SCP:D",
+
+    ToggleUIKeybind = "Insert"
+})
+
+local mainTab = Window:CreateTab("Main")
+local visualTab = Window:CreateTab("Visual")
+local teamTab = Window:CreateTab("Team/Shop")
+local plrTab = Window:CreateTab("Player")
+local bindsTab = Window:CreateTab("Shortcuts")
+local settingsTab = Window:CreateTab("Debug")
+
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local PlaceId, JobId = game.PlaceId, game.JobId
+
+local Camera = workspace.CurrentCamera
+local localplr = Players.LocalPlayer
+local localgui = localplr.PlayerGui
+
+local PVP = ReplicatedStorage:FindFirstChild("PVP")
+
+local cframe = CFrame.new(1.53290033, 1.97216606, -0.825374484, 0.982948065, -0.171378091, -0.0666531026, 0.0773534179, 0.714215279, -0.695638537, 0.166821882, 0.678620696, 0.715293169)
+local falldmg = PVP and PVP:FindFirstChild("FallDamage")
+local flashfx = localgui:FindFirstChild("FlashFx") or nil
+
+local iesp = false
+local noshyguy = false
+local fastoldman = false
+local silentaimbot = false
+local filterteam = true
+local filtercds = true
+local resetafter = true
+local plresp = false
+local esp_tracers = true
+local tracerOption = "From Mouse"
+local esp_names = false
+local esp_boxes = false
+local esp_hl = true
+local esp_skeleton = false
+local esp_distance = false
+local esp_health = false
+local getclosestheadloopactive = true
+
+local espDrawings = {}
+local espelem = {}
+local exitelem = {}
+local R15Bones = {
+    {"Head", "UpperTorso"},
+    {"UpperTorso", "LowerTorso"},
+    {"LowerTorso", "HumanoidRootPart"},
+
+    {"UpperTorso", "LeftUpperArm"},
+    {"LeftUpperArm", "LeftLowerArm"},
+    {"LeftLowerArm", "LeftHand"},
+
+    {"UpperTorso", "RightUpperArm"},
+    {"RightUpperArm", "RightLowerArm"},
+    {"RightLowerArm", "RightHand"},
+
+    {"LowerTorso", "LeftUpperLeg"},
+    {"LeftUpperLeg", "LeftLowerLeg"},
+    {"LeftLowerLeg", "LeftFoot"},
+
+    {"LowerTorso", "RightUpperLeg"},
+    {"RightUpperLeg", "RightLowerLeg"},
+    {"RightLowerLeg", "RightFoot"},
+}
+local R6Bones = {
+    {"Head", "Torso"},
+    {"Torso", "HumanoidRootPart"},
+
+    {"Torso", "Left Arm"},
+    {"Torso", "Right Arm"},
+    {"Torso", "Left Leg"},
+    {"Torso", "Right Leg"},
+}
+
+local runLoop
+local endconnections = {}
+local localCharConnections = {}
+
+
+function notif(text, title, dur)
+    Rayfield:Notify({
+        Title = title or "Notification",
+        Content = text or "there should be text here",
+        Duration = dur or 5
+    })
+end
+
+local function getChar(plr)
+    return plr.Character or plr.CharacterAdded:Wait()
+end
+local function getHuman(char)
+    return char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 2)
+end
+local function getRoot(char, humanoid)
+    if not humanoid then humanoid = getHuman(char) end
+    return char:FindFirstChild("HumanoidRootPart") or (humanoid and humanoid.RootPart) or char:WaitForChild("HumanoidRootPart", 2)
+end
+local function getRigType(char)
+    return char:FindFirstChild("UpperTorso") and "R15"
+            or char:FindFirstChild("Torso") and "R6"
+            or nil
+end
+local function clearLocalCharConnections()
+    for _, c in ipairs(localCharConnections) do
+        c:Disconnect()
+    end
+    localCharConnections = {}
+end
+
+local function safeFind(root, path)
+    local current = root
+    for _, name in ipairs(path) do
+        if not current then return nil end
+        current = current:FindFirstChild(name)
+    end
+    return current
+end
+
+local function sameTeam(plr, isesp)
+    local localteam = localplr.Team
+	local plrteam = plr.Team
+
+	if plrteam == localteam then
+		return true
+	end
+	if localteam.Name == "Class D" or localteam.Name == "Chaos Insurgency" then
+		if plrteam.Name == "Class D" or plrteam.Name == "Chaos Insurgency" or (not isesp and filtercds and localteam.Name == "Class D" and plrteam.Name == "Scientist") then
+			return true
+		else
+			return false
+		end
+	end
+	if localteam.Name == "Scientist" or localteam.Name == "Mobile Task Force" then
+		if plrteam.Name == "Scientist" or plrteam.Name == "Mobile Task Force" or (not isesp and filtercds and localteam.Name == "Scientist" and plrteam.Name == "Class D") then
+			return true
+		else
+			return false
+		end
+	end
+    return false
+end
+
+local function isDead(plr)
+    local plrchar = getChar(plr)
+    local humanoid = plrchar and getHuman(plrchar)
+    local fakeHp = humanoid:GetAttribute("Health")
+
+	if plrchar and humanoid then
+		return (fakeHp and fakeHp <= 0) or (humanoid and humanoid:GetState() == Enum.HumanoidStateType.Dead) or plrchar == nil
+	end
+end
+
+local function reset()
+    local char = getChar(localplr)
+    local humanoid = getHuman(char)
+    if humanoid then
+        humanoid:ChangeState(Enum.HumanoidStateType.Dead)
+    elseif char then
+        char:BreakJoints()
+    else
+        notif("idk wtf happened but you cant reset")
+    end
+end
+
+local function makefast(char)
+    clearLocalCharConnections()
+
+    local humanoid = getHuman(char)
+    if not humanoid then return end
+
+    local hc = humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+        if not fastoldman and localplr.Team.Name ~= "SCP" then return end
+        if humanoid.WalkSpeed == 3 or humanoid.WalkSpeed == 16.5 then return end
+
+        if humanoid.WalkSpeed <= 1.5 then
+            humanoid.WalkSpeed = 3
+        elseif humanoid.WalkSpeed <= 15 then
+            humanoid.WalkSpeed = 16.5
+        end
+    end)
+
+    table.insert(localCharConnections, hc)
+end
+local lpca = localplr.CharacterAdded:Connect(makefast)
+table.insert(localCharConnections, lpca)
+
+local function find(child)
+	if child:IsA("Tool") then
+		if not child:FindFirstChild("Handle") then return end
+		local handle = child.Handle
+        local ba = handle:FindFirstChildOfClass("BoxHandleAdornment", true)
+		if ba then
+			ba:Destroy()
+		end
+		local ttype = child:GetAttribute("ToolType")
+
+		local b = Instance.new("BoxHandleAdornment")
+		b.Size = handle.Size
+		b.Parent = handle
+		b.Adornee = handle
+		b.AlwaysOnTop = true
+		b.ZIndex = 10
+		b.Transparency = .5
+        table.insert(espelem, b)
+
+		
+		if ttype == "Keycard" then
+			b.Color3 = Color3.fromRGB(0, 255, 255)
+		elseif ttype == "Medical" then
+			b.Color3 = Color3.fromRGB(0, 255, 0)
+            if handle.Name == "DeadMedkit" then
+                b.Color3 = Color3.fromRGB(255, 0, 0)
+            end
+            local nameconnection
+            nameconnection = handle:GetPropertyChangedSignal("Name"):Connect(function()
+                if handle.Name == "DeadMedkit" then
+                    b.Color3 = Color3.fromRGB(255, 0, 0)
+                    nameconnection:Disconnect()
+                end
+            end)
+		elseif ttype == "Firearm" then
+			b.Color3 = Color3.fromRGB(255, 0, 0)
+		elseif ttype == "SCPItem" then
+			b.Color3 = Color3.fromRGB(255, 0, 255)
+		elseif ttype == "Grenade" then
+			b.Color3 = Color3.fromRGB(255, 255, 0)
+		elseif ttype == "Ammo" then
+			b.Color3 = Color3.fromRGB(0, 0, 255)
+		else
+			b.Color3 = Color3.fromRGB(255, 255, 255)
+		end
+
+        ------micro
+        if child.Name == "Micro HID" then
+            local sscript = child:FindFirstChild("MicroServer")
+            local charge = sscript and sscript:FindFirstChild("Charge")
+            if not charge then return end
+            b.Size += Vector3.new(.5,.5,.5)
+
+            local function microCharge()
+                local value = math.clamp(charge.Value, 0, 1)
+                b.Color3 = Color3.new(value, value, value)
+                b.Transparency = .5 + (1 - value) * .25
+            end
+            microCharge()
+
+            local cgpcsc = charge:GetPropertyChangedSignal("Value"):Connect(microCharge)
+            table.insert(endconnections, cgpcsc)
+
+            child.Destroying:Once(function()
+                if cgpcsc then
+                    cgpcsc:Disconnect()
+                end
+            end)
+        end
+	end
+end
+
+local function exit(child)
+	return (child:IsA("BasePart") and (child.Name == "Front" or child.Name == "HCZ") and (child.Parent.Name == "CheckptA" or child.Parent.Name == "CheckptB" or child.Parent.Name == "914" or child.Parent.Name == "South HCZ-EZ Checkpoint" or child.Parent.Name == "North HCZ-EZ Checkpoint" or child.Parent.Name == "GateA" or child.Parent.Name == "GateB" or child.Parent.Name == "Warhead" or child.Parent.Name == "049" or child.Parent.Name == "106"))
+end
+
+local function getBoundingBox(char)
+    local cf, size = char:GetBoundingBox()
+    return cf, size
+end
+
+local function hideSkeleton(drawings)
+    if drawings.Skeleton and drawings.Skeleton.Lines then
+        for _, line in ipairs(drawings.Skeleton.Lines) do
+            line.Visible = false
+        end
+    end
+end
+
+local function createESP(player)
+    if espDrawings[player] then
+        removeESP(player)
+    end
+
+    local drawings = {
+        Line = Drawing.new("Line"),
+        Name = Drawing.new("Text"),
+        Box = Drawing.new("Square"),
+        Highlight = Instance.new("Highlight"),
+        Distance = Drawing.new("Text"),
+        Health = Drawing.new("Text")
+    }
+    drawings.Skeleton = {
+        Lines = {},
+        Bones = {},
+        RigType = nil
+    }
+
+    drawings.Line.Thickness = 1
+    drawings.Line.Visible = false
+    drawings.Line.Color = Color3.new(1,1,1)
+
+    drawings.Name.Size = 13
+    drawings.Name.Center = true
+    drawings.Name.Outline = true
+    drawings.Name.Visible = false
+    drawings.Name.Color = Color3.new(1,1,1)
+    
+    drawings.Distance.Size = 13
+    drawings.Distance.Center = true
+    drawings.Distance.Outline = true
+    drawings.Distance.Visible = false
+    drawings.Distance.Color = Color3.new(1,1,1)
+    drawings._lastDist = nil
+    drawings._lastDistUpdate = 0
+
+    drawings.Box.Thickness = 1
+    drawings.Box.Filled = false
+    drawings.Box.Visible = false
+    drawings.Box.Color = Color3.new(1,1,1)
+
+    drawings.Highlight.Parent = CoreGui
+    drawings.Highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    drawings.Highlight.Enabled = false
+    drawings.Highlight.FillColor = Color3.new(1,1,1)
+    drawings.Highlight.FillTransparency = .33
+    drawings.Highlight.OutlineColor = Color3.new(1,1,1)
+    drawings.Highlight.OutlineTransparency = .5
+
+    drawings.Health.Size = 13
+    drawings.Health.Center = true
+    drawings.Health.Outline = true
+    drawings.Health.Visible = false
+    drawings.Health.Color = Color3.new(1,1,1)
+    drawings._lastHp = nil
+    drawings._lastHpUpdate = 0
+
+    espDrawings[player] = drawings
+end
+
+local function removeESP(player)
+    local drawings = espDrawings[player]
+    if not drawings then return end
+    print("removing esp from:", player)
+
+    if drawings.Skeleton and drawings.Skeleton.Lines then
+        for _, line in ipairs(drawings.Skeleton.Lines) do
+            line:Destroy()
+        end
+    end
+
+    if drawings.Line then drawings.Line:Destroy() end
+    if drawings.Name then drawings.Name:Destroy() end
+    if drawings.Box then drawings.Box:Destroy() end
+    if drawings.Highlight then drawings.Highlight:Destroy() end
+    if drawings.Distance then drawings.Distance:Destroy() end
+    if drawings.Health then drawings.Health:Destroy() end
+
+    espDrawings[player] = nil
+end
+
+local circl = Drawing.new("Circle")
+circl.Radius = 200
+circl.Visible = false
+circl.Thickness = 2
+circl.Color = Color3.new(0,0,1)
+
+local reticle = Drawing.new("Circle")
+reticle.Visible = false
+reticle.Radius = 2
+reticle.Thickness = 1
+reticle.Filled = false
+reticle.Color = Color3.new(1,1,1)
+
+local trackedPlayers = {}
+local function addConnection(player, conn)
+    local data = trackedPlayers[player]
+    if data then
+        table.insert(data.Connections, conn)
+    end
+end
+
+local function trackPlayer(player)
+	if player == localplr then return end
+
+    createESP(player)
+
+	trackedPlayers[player] = {
+		Player = player,
+		Character = nil,
+		Head = nil,
+        Root = nil,
+        RigType = nil,
+        Humanoid = nil,
+
+        Connections = {}
+	}
+
+    local function onCharacter(char)
+        trackedPlayers[player].Character = char
+        trackedPlayers[player].Head = char:WaitForChild("Head", 2)
+        trackedPlayers[player].Root = getRoot(char)
+        trackedPlayers[player].RigType = getRigType(char)
+        trackedPlayers[player].Humanoid = getHuman(char)
+
+        local drawings = espDrawings[player]
+        if drawings and drawings.Highlight then
+            drawings.Highlight.Adornee = char
+        end
+
+        ----skeleton
+        local rigType = trackedPlayers[player].RigType
+        if not rigType then return end
+
+        local bones = rigType == "R6" and R6Bones or R15Bones
+
+        if drawings.Skeleton and drawings.Skeleton.Lines then
+            for _, line in ipairs(drawings.Skeleton.Lines) do
+                line:Destroy()
+            end
+        end
+        drawings.Skeleton = {
+            Lines = {},
+            Bones = bones,
+            RigType = rigType
+        }
+
+        for i = 1, #bones do
+            local line = Drawing.new("Line")
+            line.Visible = false
+            line.Thickness = 1
+            line.Color = Color3.new(1,1,1)
+
+            drawings.Skeleton.Lines[i] = line
+        end
+    end
+
+	if player.Character then
+		onCharacter(player.Character)
+	end
+
+	addConnection(player, player.CharacterAdded:Connect(onCharacter))
+
+	addConnection(player, player.CharacterRemoving:Connect(function()
+        local data = trackedPlayers[player]
+        if data then
+            data.Character = nil
+            data.Head = nil
+            data.Root = nil
+            data.RigType = nil
+            data.Humanoid = nil
+
+            local drawings = espDrawings[player]
+            if drawings then
+                hideSkeleton(drawings)
+            end
+        end
+    end))
+
+end
+
+local function untrackPlayer(player)
+    local data = trackedPlayers[player]
+    if not data then return end
+
+    for i, c in ipairs(data.Connections) do
+        c:Disconnect()
+    end
+        
+    data.Connections = nil
+    removeESP(player)
+    trackedPlayers[player] = nil
+end
+
+
+for _, p in ipairs(Players:GetPlayers()) do
+	trackPlayer(p)
+end
+
+local pac = Players.PlayerAdded:Connect(trackPlayer)
+table.insert(endconnections, pac)
+local prc = Players.PlayerRemoving:Connect(untrackPlayer)
+table.insert(endconnections, prc)
+
+local function GetClosestHead()
+	local localChar = getChar(localplr)
+	if not localChar then return nil end
+
+	local localHead = localChar:FindFirstChild("Head")
+	if not localHead then 
+        localHead = getRoot(localChar)
+    end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = {localChar}
+
+	local closest = nil
+	local dist = circl.Radius
+
+	for player, data in pairs(trackedPlayers) do
+        if not player or not data then continue end
+        if filterteam and sameTeam(player) then continue end
+		local head = data.Head
+		local char = data.Character
+
+		if head and char and not isDead(player) then
+			local pos, onScreen = Camera:WorldToViewportPoint(head.Position)
+			if not onScreen then continue end
+
+			local screenPos = Vector2.new(pos.X, pos.Y)
+			local mag = (screenPos - circl.Position).Magnitude
+			if mag > dist then continue end
+
+			local origin = localHead.Position
+			local direction = head.Position - origin
+
+			local result = workspace:Raycast(origin, direction, rayParams)
+
+			local visible = false
+			if result then
+				local hitChar = result.Instance:FindFirstAncestorOfClass("Model")
+				visible = hitChar == char
+			else
+				visible = true
+			end
+
+			if visible then
+				dist = mag
+				closest = head
+			end
+		end
+	end
+
+	return closest
+end
+
+local chaosgui
+local mtfgui
+local shyguygui
+local oldmangui
+local docgui
+local doggui
+local dogagaingui
+
+local buttons = safeFind(localgui, {
+    "MenuGui",
+    "MainFrame",
+    "Teams",
+    "TeamButtons"
+})
+local playerTeams = buttons and buttons:FindFirstChild("Other")
+local scpTeams = buttons and buttons:FindFirstChild("SCPs")
+
+local queuegui = buttons and buttons.Parent:FindFirstChild("QueuedText")
+local credits = buttons and safeFind(buttons.Parent.Parent, {
+    "Shop",
+    "Credits"
+})
+
+for i, frame in playerTeams:GetChildren() do
+    if not frame:IsA("Frame") then continue end
+
+    local fbutton = frame:FindFirstChild("Button")
+    if fbutton.Image == "rbxassetid://14263777415" then
+        chaosgui = frame
+    elseif fbutton.Image == "rbxassetid://6774779934" then
+        mtfgui = frame
+    end
+end
+for i, frame in scpTeams:GetChildren() do
+    if not frame:IsA("Frame") then continue end
+
+    local fbutton = frame:FindFirstChild("Button")
+    if fbutton.Image == "rbxassetid://14263837581" then
+        shyguygui = frame
+    elseif fbutton.Image == "rbxassetid://9606026315" then
+        oldmangui = frame
+    elseif fbutton.Image == "rbxassetid://130261444621233" then
+        docgui = frame
+    elseif fbutton.Image == "rbxassetid://17660598360" then
+        doggui = frame
+    elseif fbutton.Image == "rbxassetid://10563151614" then
+        dogagaingui = frame
+    end
+end
+
+
+local wca = workspace.ChildAdded:Connect(function(child)
+    if not iesp or not noshyguy then return end
+	if iesp then
+        find(child)
+    end
+	if noshyguy and child:IsA("Model") then
+        local facepoint = child:FindFirstChild("FacePoint", true)
+        if facepoint then
+            facepoint:Destroy()
+            notif("SCP-096 can no longer be angered.", "SCP-096 Detected")
+        end
+	end
+end)
+table.insert(endconnections, wca)
+
+local nukeframe
+local disabled
+local timeframes
+local minone
+local mintwo
+local secone
+local sectwo
+local milone
+local miltwo
+local inevitable
+
+local nukeconnections = {}
+
+local function getNukeVars()
+    local hcz = workspace:FindFirstChild("Heavy Containment Zone")
+    if hcz then
+        for i, connection in nukeconnections do
+            connection:Disconnect()
+            nukeconnections[i] = nil
+        end
+
+        local nukeframe = safeFind(hcz, {
+            "WarheadNonModular",
+            "Room",
+            "Collidables",
+            "SCPSLPanel",
+            "Screen",
+            "WarheadScreen",
+            "MainFrame"
+        })
+		disabled = nukeframe:FindFirstChild("Disabled")
+        timeframes = nukeframe:FindFirstChild("Time")
+        minone = timeframes:FindFirstChild("Min1")
+        mintwo = timeframes:FindFirstChild("Min2")
+        secone = timeframes:FindFirstChild("Sec1")
+        sectwo = timeframes:FindFirstChild("Sec2")
+        milone = timeframes:FindFirstChild("Mil1")
+        miltwo = timeframes:FindFirstChild("Mil2")
+        inevitable = nukeframe:FindFirstChild("Inevitable")
+        return true
+    else
+        return false
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+local espd = visualTab:CreateDropdown({
+    Name = "Player ESP",
+    Options = {"Toggle", "Highlight", "Names", "Boxes", "Tracers", "Skeleton", "Distance", "Health"},
+    CurrentOption = {"Highlight", "Tracers"},
+    MultipleOptions = true,
+    Callback = function(Options)
+        plresp = table.find(Options, "Toggle") ~= nil
+        esp_boxes = table.find(Options, "Boxes") ~= nil
+        esp_tracers = table.find(Options, "Tracers") ~= nil
+        esp_names = table.find(Options, "Names") ~= nil
+        esp_hl = table.find(Options, "Highlight") ~= nil
+        esp_skeleton = table.find(Options, "Skeleton") ~= nil
+        esp_distance = table.find(Options, "Distance") ~= nil
+        esp_health = table.find(Options, "Health") ~= nil
+    end
+})
+
+visualTab:CreateDropdown({
+    Name = "Tracer ESP Options",
+    Options = {"From Bottom", "From Top", "From Center", "From Mouse", "From Character"},
+    CurrentOption = {"From Mouse"},
+    MultipleOptions = false,
+    Callback = function(Options)
+        tracerOption = Options[1]
+    end
+})
+visualTab:CreateButton({
+    Name = "Reload ESP",
+    Callback = function(Value)
+        for _, p in Players:GetPlayers() do
+            task.spawn(function()
+                print(p)
+                removeESP(p)
+                task.delay(#Players:GetPlayers() / 10, function()
+                    createESP(p)
+                end)
+            end)
+        end
+    end
+})
+
+local itemEsp = visualTab:CreateToggle({
+    Name = "Item Esp",
+    CurrentValue = false,
+    Callback = function(Value)
+        iesp = Value
+        if Value == true then
+            for i, child in workspace:GetChildren() do
+	            find(child)
+            end
+        else
+            for i, child in pairs(espelem) do
+                child:Destroy()
+                espelem[i] = nil
+            end
+        end
+    end
+})
+
+local reticletoggle = visualTab:CreateToggle({
+    Name = "Reticle",
+    CurrentValue = false,
+    Callback = function(Value)
+        reticle.Visible = Value
+    end
+})
+
+local noFlash = visualTab:CreateToggle({
+    Name = "Disable flash effect",
+    CurrentValue = false,
+    Callback = function(Value)
+        if Value == true then
+            if localgui:FindFirstChild("FlashFx") then
+                flashfx.Parent = ReplicatedStorage
+            end
+        else
+            flashfx.Parent = localgui
+        end
+    end
+})
+
+local findRooms = visualTab:CreateToggle({
+    Name = "Find checkpoints, elevators, and gates",
+    CurrentValue = false,
+    Callback = function(Value)
+        if Value == true then
+            notif("Finding checkpoints, elevators, and gates.")
+            task.wait(.2)
+            for i, child in workspace:GetDescendants() do
+        	    if exit(child) then
+        		    local handle = child
+            		for i, v in handle:GetChildren() do
+                        if v:IsA("BoxHandleAdornment") or v:IsA("BillboardGui") then
+                            v:Destroy()
+                        end
+                   end
+
+            		local b = Instance.new("BoxHandleAdornment")
+             		b.Size = handle.Size
+             		b.Parent = handle
+        	    	b.Adornee = handle
+        	    	b.AlwaysOnTop = true
+        	    	b.ZIndex = 10
+	            	b.Transparency = .5
+                    table.insert(exitelem, b)
+
+        	    	if handle.Parent.Name == "049" or handle.Parent.Name == "Warhead" or handle.Parent.Name == "914" or handle.Parent.Name == "106" then
+        		    	b.Color3 = Color3.new(255, 255, 0)
+        	    	end
+
+                    local ui = Instance.new("BillboardGui")
+                    ui.Parent = handle
+                    ui.Adornee = handle
+                    ui.Size = UDim2.fromScale(10,2.5)
+                    ui.AlwaysOnTop = true
+                    local textlabel = Instance.new("TextLabel")
+                    textlabel.Parent = ui
+                    textlabel.BackgroundTransparency = 1
+                    textlabel.Size = UDim2.fromScale(1,1)
+                    textlabel.TextScaled = true
+                    textlabel.RichText = true
+                    textlabel.Text = handle.Parent.Name
+
+                    table.insert(exitelem, ui)
+	            end
+            end
+
+            notif("Found.")
+
+        else
+            for i, child in pairs(exitelem) do
+                child:Destroy()
+                exitelem[i] = nil
+            end
+        end
+    end
+})
+
+local vd = {}
+local visd = visualTab:CreateToggle({
+    Name = "Debug View",
+    CurrentValue = false,
+    Callback = function(Value)
+        for i, v in vd do
+            v.Transparency = 1
+        end
+        vd = {}
+        if Value then
+            local ds = 0
+            for i, d in workspace:GetDescendants() do
+                if not d:IsA("BasePart") then continue end
+                if d.Name == "Detector" and d:FindFirstChild("TouchInterest") and d.Transparency == 1 then
+                    d.Transparency = .625
+                    d.Color = Color3.new(0,0,1)
+                    ds += 1
+                    table.insert(vd, d)
+                elseif d.Name == "Death" then
+                    d.Transparency = .5
+                    d.Color = Color3.new(1,0,0)
+                    ds += 1
+                   table.insert(vd, d)
+                elseif d.Name == "InvisCollision" or d.Name == "Barrier" then 
+                    d.Transparency = .25
+                    ds += 1
+                    table.insert(vd, d)
+                end
+            end
+            notif("Found "..ds.." Parts.")
+        end
+    end
+})
+
+local fullbright = visualTab:CreateButton({
+    Name = "Fullbright",
+    Callback = function()
+        Lighting.Brightness = 2
+	    Lighting.ClockTime = 14
+	    Lighting.FogEnd = 100000
+	    Lighting.GlobalShadows = false
+	    Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+    end
+})
+
+local function updatelabel(gui, label, textname:string, gamepass:boolean)
+	if not gui or not label or not textname then return end
+
+    local timer = gui:FindFirstChild("Timer")
+    local required = gui:FindFirstChild("Required")
+    if not timer or not required then return end
+
+	local open = timer.Text == "0:00" or timer.TextTransparency == 1
+	if required.TextTransparency == 0 then
+		if gamepass then
+			label:Set(textname..": ??? (Gamepass Required)")
+		else
+			if open then
+				label:Set(textname..": Open (Badge Required)")
+			else
+				label:Set(textname..": "..tostring(timer.Text).." (Badge Required)")
+			end
+		end
+	else
+		if open then
+			label:Set(textname..": Open")
+		else
+			label:Set(textname..": "..tostring(timer.Text))
+		end
+	end
+end
+
+local creditslabel = teamTab:CreateLabel(credits.Text)
+
+local queuedsection = teamTab:CreateSection("Queue")
+local queuelabel = teamTab:CreateLabel("Queued: None")
+if queuegui.Text == nil or queuegui.Text == "" then
+    queuelabel:Set("Queued: None")
+else
+    queuelabel:Set(queuegui.Text)
+end
+
+local playerteamsection = teamTab:CreateSection("Player Teams")
+local chaoslabel = teamTab:CreateLabel(
+    "Chaos Insurgency: "..tostring(chaosgui.Timer.Text),
+    14263777415,
+    Color3.new(),
+    false
+)
+updatelabel(chaosgui, chaoslabel, "Chaos Insurgency", false)
+local mtflabel = teamTab:CreateLabel(
+    "Mobile Task Force: "..tostring(mtfgui.Timer.Text),
+    6774779934,
+    Color3.new(),
+    false
+)
+updatelabel(mtfgui, mtflabel, "Mobile Task Force", false)
+
+local scpssection = teamTab:CreateSection("SCPs")
+local shyguylabel = teamTab:CreateLabel(
+    "SCP-096 Shy Guy: "..tostring(shyguygui.Timer.Text),
+    14263837581,
+    Color3.new(),
+    false
+)
+updatelabel(shyguygui, shyguylabel, "SCP-096 Shy Guy", true)
+local oldmanlabel = teamTab:CreateLabel(
+    "SCP-106 Old Man: "..tostring(oldmangui.Timer.Text),
+    9606026315,
+    Color3.new(),
+    false
+)
+updatelabel(oldmangui, oldmanlabel, "SCP-106 Old Man", true)
+local doclabel = teamTab:CreateLabel(
+    "SCP-049 Plague Doctor: "..tostring(docgui.Timer.Text),
+    130261444621233,
+    Color3.new(),
+    false
+)
+updatelabel(docgui, doclabel, "SCP-049 Plague Doctor", true)
+local doglabel = teamTab:CreateLabel(
+    "SCP-939-53 With Many Voices: "..tostring(doggui.Timer.Text),
+    17660598360,
+    Color3.new(),
+    false
+)
+updatelabel(doggui, doglabel, "SCP-939-53 With Many Voices", true)
+local dogagainlabel = teamTab:CreateLabel(
+    "SCP-939-89 With Many Voices: "..tostring(dogagaingui.Timer.Text),
+    10563151614,
+    Color3.new(),
+    false
+)
+updatelabel(dogagaingui, dogagainlabel, "SCP-939-89 With Many Voices", true)
+
+
+local toggleaimbot = mainTab:CreateDropdown({
+	Name = "Aimbot (Buggy)",
+	Options = {"Toggle", "Filter Team", "Filter Class D/Scientist", "Circle"},
+	CurrentOption = {"Filter Team", "Filter Class D/Scientist"},
+	MultipleOptions = true,
+	Callback = function(Options)
+		silentaimbot = table.find(Options, "Toggle") ~= nil
+        filterteam = table.find(Options, "Filter Team") ~= nil
+        filtercds = table.find(Options, "Filter Class D/Scientist") ~= nil
+		circl.Visible = table.find(Options, "Circle") ~= nil
+	end
+})
+
+local noShyGuy = mainTab:CreateToggle({
+    Name = "Disable SCP-096",
+    CurrentValue = false,
+    Callback = function(Value)
+        noshyguy = Value
+        if Value == true then
+            for i, d in workspace:GetDescendants() do
+				if d.Name == "FacePoint" then
+					d:Destroy()
+					notif("SCP-096 can no longer be angered.", "SCP-096 Detected")
+				end
+			end
+        end
+    end
+})
+
+local fasterOldMan = mainTab:CreateToggle({
+	Name = "Faster 106 Door Movement",
+	CurrentValue = false,
+	Callback = function(Value)
+		fastoldman = Value
+		makefast(getChar(localplr))
+	end
+})
+
+local disablefdmg = mainTab:CreateButton({
+    Name = "Disable Fall Damage",
+    Callback = function()
+        if falldmg then
+            falldmg:Destroy()
+            notif("Fall Damage disabled.")
+        else
+            notif("Fall Damage already disabled.")
+        end
+    end
+})
+
+local disableit = mainTab:CreateSection("Disable Fall Damage First!")
+
+local doireset = mainTab:CreateToggle({
+	Name = "Reset After Pressing Buttons Below",
+	CurrentValue = true,
+	Callback = function(Value)
+		resetafter = Value
+	end
+})
+local containhim = mainTab:CreateButton({
+    Name = "Contain SCP-106 Old Man",
+    Callback = function()
+        local hcz = workspace:FindFirstChild("Heavy Containment Zone")
+        local cell = hcz and safeFind(hcz, {
+            "106",
+            "Room",
+            "Collidables",
+            "106_Cell"
+        })
+        local buttoncf
+        local touchcf
+        local inter
+
+        if cell then
+            local recontainmentback = cell:FindFirstChild("RecontainmentBack")
+            local touch = cell:FindFirstChild("Touch")
+
+            if not recontainmentback or not touch then
+                notif("Cannot find 106 cell child RecontainmentBack or Touch. (Map is loading?)", "Containment Failed")
+                return
+            end
+
+            buttoncf = recontainmentback.CFrame
+            touchcf = touch.CFrame
+            inter = recontainmentback.Interaction
+        else
+            notif("Cannot find 106 room. (Map is loading?)", "Containment Failed")
+            return
+        end
+
+        local char = getChar(localplr)
+        local root = getRoot(char)
+        local cur = root.CFrame
+
+        if root then
+            TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = touchcf}):Play()
+            task.wait(3)
+            char = getChar(localplr)
+            root = getRoot(char)
+            TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = buttoncf}):Play()
+            task.wait(1.65)
+            inter:FireServer()
+            task.wait(.25)
+            if resetafter then
+                reset()
+            else
+                TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = cur}):Play()
+            end
+        else
+            if isDead(localplr) then
+                notif("You're dead.", "Containment Failed")
+            else
+                notif("Your root is gone?", "Containment Failed")
+            end
+        end
+    end
+})
+local nuke = mainTab:CreateButton({
+    Name = "Toggle Nuke",
+    Callback = function()
+        local char = getChar(localplr)
+        local root = getRoot(char)
+        local cur = root.CFrame
+        local pos = CFrame.new(21, 955, -142)
+        local leverinteract = safeFind(workspace, {
+            "Heavy Containment Zone",
+            "WarheadNonModular",
+            "Room",
+            "Collidables",
+            "SCPSLPanel",
+            "LeverInteractables",
+            "Interaction"
+        })
+        if not leverinteract then
+            notif("Could not find nuke lever. (Map is loading?)")
+            return
+        end
+
+        TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = pos}):Play()
+        task.wait(1.65)
+        leverinteract:FireServer()
+        task.wait(.25)
+        if resetafter then
+            reset()
+        else
+            TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = cur}):Play()
+        end
+    end
+})
+
+local cancel = mainTab:CreateButton({
+    Name = "Cancel Nuke",
+    Callback = function()
+        local char = getChar(localplr)
+        local root = getRoot(char)
+        local pos = CFrame.new(21, 955, -142)
+        local cur = root.CFrame
+        local buttoninteract = safeFind(workspace, {
+            "Heavy Containment Zone",
+            "WarheadNonModular",
+            "Room",
+            "Collidables",
+            "SCPSLPanel",
+            "ButtonInteractable",
+            "Interaction"
+        })
+        local leverinteract = buttoninteract and safeFind(buttoninteract.Parent.Parent, {
+            "LeverInteractables",
+            "Interaction"
+        })
+        if not buttoninteract or not leverinteract then
+            notif("Could not find nuke lever or button. (Map is loading?)")
+        end
+
+        TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = pos}):Play()
+        task.wait(1.65)
+        buttoninteract:FireServer()
+        leverinteract:FireServer()
+        task.wait(.25)
+        if resetafter then
+            reset()
+        else
+            TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = cur}):Play()
+        end
+    end
+})
+local activate = mainTab:CreateButton({
+    Name = "Activate Nuke",
+    Callback = function()
+        local char = getChar(localplr)
+        local root = getRoot(char)
+        local cur = root.CFrame
+        local pos = CFrame.new(-82, -1527, 99)
+
+        local cover = safeFind(workspace, {
+            "Surface",
+            "Surface",
+            "GateA",
+            "Warhead Control Room",
+            "Collidables",
+            "WarheadStand",
+            "CoverInteractables",
+            "Interaction"
+        })
+        local button = cover and safeFind(cover.Parent.Parent, {
+            "ButtonInteractable",
+            "Interaction"
+        })
+        if not cover or not button then
+            notif("Could not find surface nuke button or its cover. (Map is loading?)")
+            return
+        end
+
+        TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = pos}):Play()
+        task.wait(1.65)
+        cover:FireServer()
+        task.wait(.1)
+        button:FireServer()
+        task.wait(.25)
+        if resetafter then
+            reset()
+        else
+            TweenService:Create(root, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {CFrame = cur}):Play()
+        end
+    end
+})
+
+local aimbotk = bindsTab:CreateKeybind({
+    Name = "Toggle Aimbot",
+    CurrentKeybind = "P",
+    HoldToInteract = false,
+    Callback = function(Keybind)
+        local options = {}
+        if not silentaimbot then
+            table.insert(options, "Toggle")
+        end
+        if filtercds then
+            table.insert(options, "Filter Class D/Scientist")
+        end
+        if filterteam then
+            table.insert(options, "Filter Team")
+        end
+        if circl.Visible then
+            table.insert(options, "Circle")
+        end
+
+        toggleaimbot:Set(options)
+    end
+})
+
+local espk = bindsTab:CreateKeybind({
+    Name = "Toggle ESP",
+    CurrentKeybind = "O",
+    HoldToInteract = false,
+    Callback = function(Keybind)
+        local options = {}
+        if not plresp then
+            table.insert(options, "Toggle")
+        end
+        if esp_boxes then
+            table.insert(options, "Boxes")
+        end
+        if esp_names then
+            table.insert(options, "Names")
+        end
+        if esp_tracers then
+            table.insert(options, "Tracers")
+        end
+        if esp_hl then
+            table.insert(options, "Highlight")
+        end
+        if esp_skeleton then
+            table.insert(options, "Skeleton")
+        end
+        if esp_distance then
+            table.insert(options, "Distance")
+        end
+        if esp_health then
+            table.insert(options, "Health")
+        end
+
+        espd:Set(options)
+    end
+})
+
+local healk = bindsTab:CreateKeybind({
+    Name = "Quick Heal (Need medkit in inventory)",
+    CurrentKeybind = "H",
+    HoldToInteract = false,
+    Callback = function(Keybind)
+        local char = getChar(localplr)
+		local backpack = localplr.Backpack
+		local medkit = backpack:FindFirstChild("Medkit")
+        local medkitinteraction = medkit and safeFind(medkit, {
+            "MedkitServer",
+            "Pressing"
+        })
+		if medkit and medkitinteraction then
+			medkit.Parent = char
+			medkitinteraction:FireServer(true)
+			notif("Healing! Unequip any non-medkit items!")
+		else
+			notif("No medkit in inventory or medkit is broken. (Or you're already holding one!)")
+		end
+    end
+})
+
+local ballk = bindsTab:CreateKeybind({
+    Name = "Quick Ball Throw (Need normal SCP-018 in inventory)",
+    CurrentKeybind = "B",
+    HoldToInteract = false,
+    Callback = function(Keybind)
+        local char = getChar(localplr)
+		local hrp = getRoot(char)
+		local backpack = localplr.Backpack
+
+		local ball = backpack:FindFirstChild("SCP-018")
+        local interaction = ball and safeFind(ball, {
+            "SCP018Interaction"
+        })
+		if ball and interaction then
+			ball.Parent = char
+			interaction:FireServer("Throw", hrp.CFrame * cframe, Camera.CFrame.LookVector)
+			notif("Throwing ball!")
+		else
+			notif("No ball in inventory or ball is broken. (Or you're already holding one!)")
+		end
+    end
+})
+
+local nukesection = mainTab:CreateSection("Nuke Info")
+local disabledlabel = mainTab:CreateLabel("NO NUKE INFO")
+if disabled == nil then
+    disabledlabel:Set("NO NUKE INFO")
+else
+    disabledlabel:Set("Nuke: "..disabled.Text)
+end
+local timelabel = mainTab:CreateLabel("NO NUKE INFO")
+if timeframes == nil then
+    timelabel:Set("NO NUKE INFO")
+else
+    timelabel:Set(minone.Text..mintwo.Text..":"..secone.Text..sectwo.Text..":"..milone.Text..miltwo.Text)
+end
+local nukeinfo = mainTab:CreateButton({
+    Name = "Get Nuke Information (for above)",
+    Callback = function()
+        if getNukeVars() == true then
+            notif("Got Nuke Info.")
+            disabledlabel:Set("Nuke: "..disabled.Text)
+            timelabel:Set(minone.Text..mintwo.Text..":"..secone.Text..sectwo.Text..":"..milone.Text..miltwo.Text)
+
+            local nuketext
+            local dc = disabled:GetPropertyChangedSignal("Text"):Connect(function()
+                nuketext = "Nuke: "..disabled.Text
+                disabledlabel:Set(nuketext)
+            end)
+            table.insert(nukeconnections, dc)
+            local ic = inevitable:GetPropertyChangedSignal("Visible"):Connect(function()
+                if inevitable.Visible == true then
+                    disabledlabel:Set("Nuke: "..inevitable.Inevitable.Text)
+                else
+                    disabledlabel:Set(nuketext)
+                end
+            end)
+            table.insert(nukeconnections, ic)
+            local mc = miltwo:GetPropertyChangedSignal("Text"):Connect(function()
+                timelabel:Set(minone.Text..mintwo.Text..":"..secone.Text..sectwo.Text..":"..milone.Text..miltwo.Text)
+            end)
+            table.insert(nukeconnections, mc)
+        else
+            notif("Cannot Get Nuke Info. (Map is loading?)")
+        end
+    end
+})
+
+
+local walk = plrTab:CreateSlider({
+    Name = "Walk Speed",
+    Range = {1, 100},
+    Increment = 1,
+    CurrentValue = 15,
+    Callback = function(Value)
+        local char = getChar(localplr)
+        local humanoid = getHuman(char)
+
+        if char and humanoid then
+            humanoid.WalkSpeed = Value
+        end
+    end
+})
+
+local jump = plrTab:CreateSlider({
+    Name = "Jump Height",
+    Range = {1, 50},
+    Increment = 1,
+    CurrentValue = 3,
+    Callback = function(Value)
+        local char = getChar(localplr)
+        local humanoid = getHuman(char)
+
+        if char and humanoid then
+            humanoid.JumpHeight = Value
+        end
+    end
+})
+
+local iy = settingsTab:CreateButton({
+    Name = "Infinite Yield",
+    Callback = function()
+        loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()
+    end
+})
+
+local re = settingsTab:CreateButton({
+	Name = "Reset",
+	Callback = function()
+		reset()
+	end
+})
+
+local rj = settingsTab:CreateButton({
+    Name = "Rejoin",
+    Callback = function()
+        notif("Rejoining...")
+        if #Players:GetPlayers() <= 1 then
+		    Players.LocalPlayer:Kick("\nRejoining...")
+		    task.wait()
+		    TeleportService:Teleport(PlaceId, Players.LocalPlayer)
+	    else
+		    TeleportService:TeleportToPlaceInstance(PlaceId, JobId, Players.LocalPlayer)
+	    end
+    end
+})
+
+local function destroyrayfield()
+    print("Destroying...")
+    notif("Destroying...")
+
+    if runLoop == true then
+        RunService:UnbindFromRenderStep("Aimbot")
+        print("aimbot unbinded")
+
+        RunService:UnbindFromRenderStep("ESP")
+        print("esp unbinded")
+
+        RunService:UnbindFromRenderStep("Reticle")
+        print("reticle unbinded")
+    end
+
+    getclosestheadloopactive = false
+    print("getclosestheadloopactive while loop set to false")
+
+    clearLocalCharConnections()
+    print("cleared local char connections")
+
+    local nc = 0
+    for i, connection in ipairs(endconnections) do
+        if connection then
+            connection:Disconnect()
+            endconnections[i] = nil
+            nc += 1
+        end
+    end
+    print(nc, "connections disconnected")
+
+    local nnc = 0
+    for i, connection in ipairs(nukeconnections) do
+        connection:Disconnect()
+        nukeconnections[i] = nil
+        nnc += 1
+    end
+    print(nnc, "nuke connections disconnected")
+
+    itemEsp:Set(false)
+    print("item esp off")
+
+    reticletoggle:Set(false)
+    if reticle then
+        reticle:Destroy()
+    end
+    print("reticle fully off")
+
+    findRooms:Set(false)
+    print("find rooms off")
+
+    noFlash:Set(false)
+    print("no flash off")
+
+    noShyGuy:Set(false)
+    print("no shy guy off")
+    
+    toggleaimbot:Set({})
+    if circl then
+        circl:Destroy()
+    end
+    print("aimbot fully off")
+
+    espd:Set({})
+
+    local n = 0
+    for i, drawings in pairs(espDrawings) do
+        if drawings then
+            if drawings.Skeleton and drawings.Skeleton.Lines then
+                local lines = drawings.Skeleton.Lines
+                for i, line in ipairs(lines) do
+                    pcall(function()
+                        line:Destroy()
+                        line = nil
+                        lines[i] = nil
+                        n += 1
+                    end)
+                end
+            end
+
+            for i, d in pairs(drawings) do
+                pcall(function()
+                    d:Destroy()
+                    d = nil
+                    drawings[i] = nil
+                    n += 1
+                end)
+            end
+
+            espDrawings[i] = nil
+        end
+    end
+    print("destroyed", n, "drawings")
+    print("esp fully off")
+
+    fastoldman = false
+    print("faster old man off")
+
+    visd:Set(false)
+    print("debug view off")
+
+    R15Bones = nil
+    R6Bones = nil
+    trackedPlayers = {}
+    print("cleaned tables")
+
+    print("rayfield destroying...")
+    task.wait(1)
+    Rayfield:Destroy()
+end
+
+local destroy = settingsTab:CreateButton({
+    Name = "Destroy GUI/Panic",
+    Callback = function()
+		destroyrayfield()
+    end
+})
+
+local rescript = settingsTab:CreateButton({
+	Name = "Reload Script",
+	Callback = function()
+		print("Reloading...")
+		destroyrayfield()
+		print("rayfield destroyed, loading script...")
+		task.wait(.5)
+		loadstring(game:HttpGet("https://raw.githubusercontent.com/alizeja/scp-demo-gui-script/refs/heads/main/main.lua"))()
+	end	
+})
+
+
+
+---------LOOOP and END CONNECTIONS!!!!
+
+local cc = credits:GetPropertyChangedSignal("Text"):Connect(function()
+	creditslabel:Set(credits.Text)
+end)
+table.insert(endconnections, cc)
+local qgc = queuegui:GetPropertyChangedSignal("Text"):Connect(function()
+    if queuegui.Text == nil or queuegui.Text == "" then
+        queuelabel:Set("Queued: None")
+    else
+        queuelabel:Set(queuegui.Text)
+    end
+end)
+table.insert(endconnections, qgc)
+local cgc = chaosgui.Timer:GetPropertyChangedSignal("Text"):Connect(function()
+	updatelabel(chaosgui, chaoslabel, "Chaos Insurgency", false)
+end)
+table.insert(endconnections, cgc)
+local mtfgc = mtfgui.Timer:GetPropertyChangedSignal("Text"):Connect(function()
+	updatelabel(mtfgui, mtflabel, "Mobile Task Force", false)
+end)
+table.insert(endconnections, mtfgc)
+local sggc = shyguygui.Timer:GetPropertyChangedSignal("Text"):Connect(function()
+	updatelabel(shyguygui, shyguylabel, "SCP-096 Shy Guy", true)
+end)
+table.insert(endconnections, sggc)
+local omgc = oldmangui.Timer:GetPropertyChangedSignal("Text"):Connect(function()
+	updatelabel(oldmangui, oldmanlabel, "SCP-106 Old Man", true)
+end)
+table.insert(endconnections, omgc)
+local pdgc = docgui.Timer:GetPropertyChangedSignal("Text"):Connect(function()
+	updatelabel(docgui, doclabel, "SCP-049 Plague Doctor", true)
+end)
+table.insert(endconnections, pdgc)
+local dgc = doggui.Timer:GetPropertyChangedSignal("Text"):Connect(function()
+	updatelabel(doggui, doglabel, "SCP-939-53 With Many Voices", true)
+end)
+table.insert(endconnections, dgc)
+local dagc = dogagaingui.Timer:GetPropertyChangedSignal("Text"):Connect(function()
+	updatelabel(dogagaingui, dogagainlabel, "SCP-939-89 With Many Voices", true)
+end)
+table.insert(endconnections, dagc)
+
+
+local currentTarget = nil
+local dz = .004
+
+task.spawn(function()
+    while getclosestheadloopactive do
+        if silentaimbot then
+            currentTarget = GetClosestHead()
+        else
+            currentTarget = nil
+        end
+
+        task.wait(0.05)
+    end
+end)
+
+RunService:BindToRenderStep("Aimbot", Enum.RenderPriority.Camera.Value + 1, function(dt)
+    circl.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+
+    if not silentaimbot or not currentTarget then
+        return
+    end
+
+    local camCF = Camera.CFrame
+    local camPos = camCF.Position
+
+    local velocity = currentTarget.AssemblyLinearVelocity
+    local predictedPos = currentTarget.Position + velocity * 0.05
+
+    local targetDir = (predictedPos - camPos).Unit
+    local currentDir = camCF.LookVector
+
+    local diff = (targetDir - currentDir).Magnitude
+    if diff < dz then return end
+
+    if diff < 0.125 then
+        Camera.CFrame = CFrame.new(camPos, currentTarget.Position)
+        return
+    end
+
+    local alpha = math.clamp(dt * 10, 0, 1)
+    local newDir = currentDir:Lerp(targetDir, alpha)
+
+    Camera.CFrame = CFrame.new(camPos, camPos + newDir)
+end)
+
+local lastUpdate = 0
+local RATE = 1/20
+local dSuffix = "Distance: "
+local dRATE = 1/10
+local hSuffix = "Health: "
+local hRATE = 1/1
+
+RunService:BindToRenderStep("ESP", Enum.RenderPriority.Camera.Value + 2, function()
+    local now = tick()
+    if now - lastUpdate < RATE then return end
+    lastUpdate = now
+
+    if not plresp then
+        for _, drawings in pairs(espDrawings) do
+            drawings.Line.Visible = false
+            drawings.Name.Visible = false
+            drawings.Box.Visible = false
+            drawings.Highlight.Enabled = false
+            drawings.Distance.Visible = false
+            drawings.Health.Visible = false
+            hideSkeleton(drawings)
+        end
+        return
+    end
+
+    local cam = Camera or workspace.CurrentCamera
+    local camCF = cam.CFrame
+    local camPos = camCF.Position
+    local viewport = cam.ViewportSize
+    local screenBottom = Vector2.new(viewport.X / 2, viewport.Y)
+    local screenCenter = Vector2.new(viewport.X / 2, viewport.Y / 2)
+    local screenTop = Vector2.new(viewport.X / 2, 0)
+
+    for player, data in pairs(trackedPlayers) do
+        if player == localplr then continue end
+
+        local char = data.Character
+        local root = data.Root
+        local rigType = data.RigType
+        local h = data.Humanoid
+        local drawings = espDrawings[player]
+        local dist: number = root and math.floor((camPos - root.Position).Magnitude * 10 + .5) / 10
+
+        if not drawings or not char or isDead(player) or (root and dist and dist > 750) then
+            if drawings then
+                drawings.Line.Visible = false
+                drawings.Name.Visible = false
+                drawings.Box.Visible = false
+                drawings.Highlight.Enabled = false
+                drawings.Distance.Visible = false
+                drawings.Health.Visible = false
+                hideSkeleton(drawings)
+            end
+            continue
+        end
+
+        local teamColor = player.Team and player.Team.TeamColor.Color or Color3.new(1,1,1)
+        local bones = rigType == "R6" and R6Bones or R15Bones
+
+        local rootPos, onScreen = cam:WorldToViewportPoint(root.Position)
+        local screenPos = Vector2.new(rootPos.X, rootPos.Y)
+
+        if not onScreen then
+            drawings.Line.Visible = false
+            drawings.Name.Visible = false
+            drawings.Box.Visible = false
+            drawings.Highlight.Enabled = false
+            drawings.Distance.Visible = false
+            drawings.Health.Visible = false
+            hideSkeleton(drawings)
+            continue
+        end
+
+
+        if esp_boxes then
+            local cf, size = getBoundingBox(char)
+
+            local corners = {
+                Vector3.new(-1, -1, -1),
+                Vector3.new(-1, -1,  1),
+                Vector3.new(-1,  1, -1),
+                Vector3.new(-1,  1,  1),
+                Vector3.new( 1, -1, -1),
+                Vector3.new( 1, -1,  1),
+                Vector3.new( 1,  1, -1),
+                Vector3.new( 1,  1,  1),
+            }
+
+            local minX, minY = math.huge, math.huge
+            local maxX, maxY = -math.huge, -math.huge
+            local anyOnScreen = false
+
+            for _, corner in ipairs(corners) do
+                local worldPoint = cf:PointToWorldSpace(corner * size * .5)
+                local screenPoint, onScreen = cam:WorldToViewportPoint(worldPoint)
+
+                if onScreen then
+                    anyOnScreen = true
+                end
+
+                minX = math.min(minX, screenPoint.X)
+                minY = math.min(minY, screenPoint.Y)
+                maxX = math.max(maxX, screenPoint.X)
+                maxY = math.max(maxY, screenPoint.Y)
+            end
+
+            if anyOnScreen then
+                drawings.Box.Position = Vector2.new(minX, minY)
+                drawings.Box.Size = Vector2.new(maxX - minX, maxY - minY)
+                drawings.Box.Color = teamColor
+                drawings.Box.Visible = true
+            else
+                drawings.Box.Visible = false
+            end
+        else
+            drawings.Box.Visible = false
+        end
+
+        if esp_names then
+            drawings.Name.Text = player.Name
+            drawings.Name.Position = screenPos - Vector2.new(0, 50)
+            drawings.Name.Color = teamColor
+            drawings.Name.Visible = true
+        else
+            drawings.Name.Visible = false
+        end
+
+        if esp_tracers then
+            if tracerOption == "From Bottom" then
+               drawings.Line.From = screenBottom
+            elseif tracerOption == "From Center" then
+                drawings.Line.From = screenCenter
+            elseif tracerOption == "From Top" then
+                drawings.Line.From = screenTop
+            elseif tracerOption == "From Mouse" then 
+                drawings.Line.From = reticle.Position
+            elseif tracerOption == "From Character" then
+                local r = getRoot(getChar(localplr))
+                if r then
+                    local rp, v = Camera:WorldToViewportPoint(r.Position)
+
+                    if v then
+                        drawings.Line.From = Vector2.new(rp.X, rp.Y)
+                    else
+                        local x = math.clamp(rp.X, 0, viewport.X)
+                        local y = math.clamp(rp.Y, 0, viewport.Y)
+                        drawings.Line.From = Vector2.new(x, y)
+                    end
+                end
+            else
+                drawings.Line.From = screenBottom
+            end
+            drawings.Line.To = screenPos
+            drawings.Line.Color = teamColor
+            drawings.Line.Visible = true
+        else
+            drawings.Line.Visible = false
+        end
+
+        if esp_hl then
+            if not drawings.Highlight.Adornee then
+                drawings.Highlight.Adornee = char
+            end
+            
+            drawings.Highlight.FillColor = teamColor
+
+            if dist > 350 or dist < 15 then
+                drawings.Highlight.Enabled = false
+            else
+                drawings.Highlight.Enabled = true
+            end
+        else
+            if drawings.Highlight.Adornee then
+                drawings.Highlight.Adornee = nil
+            end
+            drawings.Highlight.Enabled = false
+        end
+        
+        if esp_skeleton and drawings.Skeleton and drawings.Skeleton.Lines then
+            if dist <= 350 and dist > 10 then
+                local bones = drawings.Skeleton.Bones
+                local lines = drawings.Skeleton.Lines
+
+                for i, bone in ipairs(bones) do
+                    local part0 = char:FindFirstChild(bone[1])
+                    local part1 = char:FindFirstChild(bone[2])
+
+                    local line = lines[i]
+                    if part0 and part1 and line then
+                        local p0, on0 = cam:WorldToViewportPoint(part0.Position)
+                        local p1, on1 = cam:WorldToViewportPoint(part1.Position)
+
+                       if on0 and on1 then
+                            line.From = Vector2.new(p0.X, p0.Y)
+                            line.To = Vector2.new(p1.X, p1.Y)
+                            line.Visible = true
+                        else
+                            line.Visible = false
+                        end
+                    elseif line then
+                        line.Visible = false
+                    end
+                end
+            else
+                hideSkeleton(drawings)
+            end
+        else
+           hideSkeleton(drawings)
+        end
+
+        if esp_distance then
+            local now = tick()
+            if now - drawings._lastDistUpdate > dRATE then
+                drawings._lastDistUpdate = now
+                
+                local newDist = math.floor((camPos - root.Position).Magnitude * 10 + .5) / 10
+
+                if not drawings._lastDist or math.abs(drawings._lastDist - newDist) >= .1 then
+                    drawings._lastDist = newDist
+                    drawings.Distance.Text = dSuffix..newDist
+                end
+            end
+
+            drawings.Distance.Position = screenPos - Vector2.new(0, 40)
+            drawings.Distance.Color = teamColor
+            drawings.Distance.Visible = true
+        else
+            drawings.Distance.Visible = false
+        end
+
+        if esp_health then
+            local now = tick()
+            if now - drawings._lastHpUpdate > hRATE then
+                drawings._lastHpUpdate = now
+
+                local curHp = h:GetAttribute("Health") or 0
+                local newHp = curHp and math.floor(curHp * 10 + .5) / 10
+
+                if not drawings._lastHp or math.abs(drawings._lastHp - newHp) >= .1 then
+                    drawings._lastHp = newHp
+                    drawings.Health.Text = hSuffix..newHp
+                end
+            end
+
+            drawings.Health.Position = screenPos - Vector2.new(0, 30)
+            drawings.Health.Color = teamColor
+            drawings.Health.Visible = true
+        else
+            drawings.Health.Visible = false
+        end
+    end
+end)
+
+RunService:BindToRenderStep("Reticle", Enum.RenderPriority.Last.Value, function()
+    local mpos = UserInputService:GetMouseLocation()
+
+    reticle.Position = Vector2.new(mpos.X, mpos.Y)
+end)
+
+runLoop = true
